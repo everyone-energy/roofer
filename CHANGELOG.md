@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - CityJSONSeq headers include Roofer’s name, version, and Git hash in `metadata.generator`.
+- Optional external roof lines (`input.line-source`), for example from orthophotos, as extra candidates for the line regulariser. Each building gets the parts inside its footprint; `reconstruction.line-regulariser.external-line-priority` sets whether they count like detected boundary lines (0, default), above them (1) or like plane intersection lines (2).
 
 ### Changed
 
