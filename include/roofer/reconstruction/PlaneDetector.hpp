@@ -101,7 +101,7 @@ namespace roofer::reconstruction {
     "and with roof of one height on both sides.",                              \
     config::greater_than(0.0F), public_)                                       \
   X(bool, merge_coplanar, false,                                               \
-    "Merge adjacent region-grown planes that one plane fits about as well.",  \
+    "Merge adjacent region-grown planes that one plane fits about as well.",   \
     config::no_validation<bool>(), public_)                                    \
   X(float, merge_max_angle, 20.0F,                                             \
     "Maximum angle between planes to merge, in degrees.",                      \
