@@ -212,11 +212,11 @@ flowchart LR
 4. The graph cut allows a narrow plane's label only on faces that lie in its
    rectangle: elsewhere it costs more than any data and smoothness cost it
    could save. The faces beside it take the roof planes as usual.
-5. A narrow plane the graph cut left with less than a quarter of its rectangle,
-   or less than 0.5 m² but at most half of it, goes. Its faces take the
-   cheapest plane allowed there among their neighbours', or else of all
-   planes. It stays where that would leave one of its faces without an
-   allowed plane.
+5. A narrow plane the graph cut left with less than a quarter of the faces in
+   its rectangle, or less than the smaller of 0.5 m² and half of them, goes.
+   Its faces take the cheapest plane allowed there among their neighbours', or
+   else of all planes. It stays whole if dropping it would leave one of its
+   faces, or of a plane dropped before it, without an allowed plane.
 
 Roof surfaces in a rectangle and on its plane carry the attribute `rf_narrow`.
 
@@ -224,7 +224,8 @@ Roof surfaces in a rectangle and on its plane carry the attribute `rf_narrow`.
 
 Region growing can split one roof plane into adjacent planes of nearly the
 same orientation, which then meet in a false ridge or step. `merge-coplanar`
-merges such planes after the plane detector:
+merges such planes right after region growing, for roof and ground planes
+alike:
 
 ```toml
 [reconstruction.plane-detector]
@@ -234,12 +235,13 @@ merge-off-distance = 0.15  # m, a point farther from a plane is off it
 merge-rms-slack = 0.02     # m of RMS distance a merged plane may add
 ```
 
-Adjacent planes less than `merge-max-angle` apart are tried in order of
-increasing angle. One plane fitted to the points of both replaces them where
-it leaves each of the original planes about as close to its points as its own
-plane: at most 1 % more of its points off it and an RMS distance at most
-`merge-rms-slack` larger. A merged plane can merge again with a further
-neighbour under the same test for each plane in it. The neighbouring planes
+Pairs of adjacent region-grown planes less than `merge-max-angle` apart are
+tried in order of increasing angle. One plane fitted to the points of both
+replaces them where it leaves each of the original planes about as close to
+its points as its own plane: at most 1 percentage point more of its points off
+it and an RMS distance at most `merge-rms-slack` larger. A merged plane can
+merge again through a further such pair, under the same test for each plane
+in it. The neighbouring planes
 then intersect the merged plane.
 
 ## Config file
