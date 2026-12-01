@@ -212,8 +212,38 @@ flowchart LR
 4. The graph cut allows a narrow plane's label only on faces that lie in its
    rectangle: elsewhere it costs more than any data and smoothness cost it
    could save. The faces beside it take the roof planes as usual.
+5. A narrow plane the graph cut left with less than a quarter of the area of the
+   faces in its rectangle, or less than the smaller of 0.5 m² and half of it,
+   goes.
+   Its faces take the cheapest plane allowed there among their neighbours', or
+   else of all planes. It stays whole if dropping it would leave one of its
+   faces, or of a plane dropped before it, without an allowed plane.
 
 Roof surfaces in a rectangle and on its plane carry the attribute `rf_narrow`.
+
+### Coplanar planes
+
+Region growing can split one roof plane into adjacent planes of nearly the
+same orientation, which then meet in a false ridge or step. `merge-coplanar`
+merges such planes right after region growing (not with `use-ransac`), for
+roof and ground planes alike:
+
+```toml
+[reconstruction.plane-detector]
+merge-coplanar = true
+merge-max-angle = 20.0     # degrees between two planes
+merge-off-distance = 0.15  # m, a point farther from a plane is off it
+merge-rms-slack = 0.02     # m of RMS distance a merged plane may add
+```
+
+Pairs of adjacent region-grown planes less than `merge-max-angle` apart are
+tried in order of increasing angle. One plane fitted to the points of both
+replaces them where it leaves each of the original planes about as close to
+its points as a plane fitted to its own points: at most 1 percentage point more of its points off
+it and an RMS distance at most `merge-rms-slack` larger. A merged plane can
+merge again through a further such pair, under the same test for each plane
+in it. The neighbouring planes
+then intersect the merged plane.
 
 ## Config file
 Below is an example of a [TOML](https://toml.io/en/) configuration file for the {program}`roofer` CLI application. It shows all the available options. Some of these options are also available as command line arguments, in case one option is provided both in the configuration file and as a command line argument, the command line argument takes precedence.
