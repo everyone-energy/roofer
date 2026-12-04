@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>everyone-energy/renovate-config"],
+  "assignees": ["overflw"],
+  "description": "Only GitHub Actions and the Python tooling (pyproject.toml, uv.lock): C++, Conan and Nix stay in line with upstream 3DBAG/roofer",
+  "enabledManagers": ["github-actions", "pep621"],
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "Minor and patch updates merge themselves once the checks pass",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    }
+  ]
+}
