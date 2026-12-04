@@ -1,15 +1,6 @@
 name: Docker Image (Nix)
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
-    paths-ignore:
-      - "**.md"
-      - "**.rst"
-      - "**FUNDING.yml"
   pull_request:
     branches:
       - main
