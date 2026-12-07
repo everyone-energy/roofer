@@ -48,10 +48,10 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Restore uv cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: /tmp/.uv-cache
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
@@ -60,7 +60,7 @@ jobs:
             uv-${{ runner.os }}
 
       - name: Download Conan build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.artifact_name }}
           path: ${{ github.workspace }}
@@ -72,7 +72,7 @@ jobs:
           chmod +x build/apps/roofer-app/doc-helper
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.15"
 
@@ -93,7 +93,7 @@ jobs:
           uv run -- make -C docs html
 
       - name: Upload documentation artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: docs-html
           path: ${{ github.workspace }}/docs/_build/html
@@ -118,7 +118,7 @@ jobs:
 
     steps:
       - name: Download documentation artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: docs-html
           path: ${{ github.workspace }}/docs-html
@@ -129,7 +129,7 @@ jobs:
             startsWith(github.ref, 'refs/tags/v') &&
             !contains(github.ref_name, '-')) ||
           (github.event_name == 'workflow_dispatch' && inputs.deploy_target == 'latest')
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         continue-on-error: true
         with:
           ref: gh-pages
