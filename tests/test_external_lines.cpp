@@ -181,3 +181,32 @@ TEST_CASE("footprint skeleton respects holes and rejects invalid rings",
   auto bow_tie = ring({{0, 0}, {10, 10}, {10, 0}, {0, 10}});
   CHECK(reconstruction::footprint_skeleton(bow_tie).empty());
 }
+
+TEST_CASE("footprint skeleton rejects holes that touch or leave the outer ring",
+          "[external_lines]") {
+  auto skeleton_with = [](std::vector<LinearRing> holes) {
+    auto outer = ring({{0, 0}, {10, 0}, {10, 10}, {0, 10}});
+    for (auto& hole : holes) outer.interior_rings().push_back(hole);
+    return reconstruction::footprint_skeleton(outer);
+  };
+  // a sliver hole sharing a corner with the outer ring
+  CHECK(skeleton_with({ring({{0, 10}, {1, 9}, {1, 9.5}})}).empty());
+  // a hole whose corner lies on an outer edge
+  CHECK(skeleton_with({ring({{5, 0}, {6, 1}, {4, 1}})}).empty());
+  // two holes sharing a corner
+  CHECK(skeleton_with({ring({{2, 2}, {4, 2}, {4, 4}, {2, 4}}),
+                       ring({{4, 4}, {6, 4}, {6, 6}, {4, 6}})})
+            .empty());
+  // a hole outside, and a hole inside another
+  CHECK(skeleton_with({ring({{12, 2}, {14, 2}, {14, 4}})}).empty());
+  CHECK(skeleton_with({ring({{2, 2}, {8, 2}, {8, 8}, {2, 8}}),
+                       ring({{4, 4}, {6, 4}, {6, 6}, {4, 6}})})
+            .empty());
+  CHECK(skeleton_with({ring({{4, 4}, {6, 4}, {6, 6}, {4, 6}}),
+                       ring({{2, 2}, {8, 2}, {8, 8}, {2, 8}})})
+            .empty());
+  // two holes apart still have a skeleton
+  CHECK_FALSE(skeleton_with({ring({{2, 2}, {4, 2}, {4, 4}, {2, 4}}),
+                             ring({{6, 6}, {8, 6}, {8, 8}, {6, 8}})})
+                  .empty());
+}
