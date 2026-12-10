@@ -190,7 +190,7 @@ namespace {
   };
   struct Config {
     float plane_epsilon = 0.2F, narrow_max_slope = 10, narrow_min_height = 0.5F,
-          narrow_min_length = 4;
+          narrow_max_height = 3, narrow_min_length = 4;
     int min_plane_points = 15;
   };
 }  // namespace
