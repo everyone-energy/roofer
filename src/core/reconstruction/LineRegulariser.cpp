@@ -167,6 +167,21 @@ namespace roofer::reconstruction {
       if (hole.size() < 3 || !hole.is_simple()) return segments;
       polygon.add_hole(hole);
     }
+    // CGAL requires holes strictly inside the outer ring and apart from each
+    // other; a hole that touches either ran it out of memory or crashed it.
+    std::vector<const Polygon_2*> rings{&polygon.outer_boundary()};
+    for (const auto& hole : polygon.holes()) rings.push_back(&hole);
+    for (std::size_t i = 0; i < rings.size(); ++i)
+      for (std::size_t j = i + 1; j < rings.size(); ++j) {
+        const auto &ri = *rings[i], &rj = *rings[j];
+        if (i == 0 ? ri.bounded_side(rj[0]) != CGAL::ON_BOUNDED_SIDE
+                   : ri.bounded_side(rj[0]) != CGAL::ON_UNBOUNDED_SIDE ||
+                         rj.bounded_side(ri[0]) != CGAL::ON_UNBOUNDED_SIDE)
+          return segments;
+        for (auto a = ri.edges_begin(); a != ri.edges_end(); ++a)
+          for (auto b = rj.edges_begin(); b != rj.edges_end(); ++b)
+            if (CGAL::do_intersect(*a, *b)) return segments;
+      }
     auto skeleton = CGAL::create_interior_straight_skeleton_2(polygon);
     if (!skeleton) return segments;
     for (auto h = skeleton->halfedges_begin(); h != skeleton->halfedges_end();
