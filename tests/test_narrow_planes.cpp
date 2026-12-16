@@ -154,17 +154,17 @@ TEST_CASE("points on one line make a rectangle with a width") {
 
 TEST_CASE(
     "a wall stands over the roof on both sides, a ridge's flank does not") {
-  Rectangle line{Point2{2, 4.9}, Point2{18, 4.9}, Point2{18, 5.1},
-                 Point2{2, 5.1}};
+  Rectangle line{Point2{2, 4.8}, Point2{18, 4.8}, Point2{18, 5.2},
+                 Point2{2, 5.2}};
   std::vector<std::array<double, 3>> flank, wall;
   for (double x = 0.125; x < 20; x += 0.25)
     for (double y = 0.125; y < 10; y += 0.25) {
       flank.push_back({x, y, 10 + 0.8 * y});
       wall.push_back({x, y, std::abs(y - 5) < 0.2 ? 10.6 : 10.0});
     }
-  auto f = narrow_profile(flank, line, r);
+  auto f = narrow_profile(flank, line, r)[0];
   CHECK(f[1] - std::fmax(f[0], f[2]) < 0);
-  auto m = narrow_profile(wall, line, r);
+  auto m = narrow_profile(wall, line, r)[0];
   CHECK(m[1] - std::fmax(m[0], m[2]) == Catch::Approx(0.6));
 }
 
@@ -354,6 +354,52 @@ TEST_CASE("a wall runs on over a piece held by a plane of its own") {
   CHECK(rectangle_axis(outline)[2] > 19);
   for (size_t i = 0; i < pts.size(); ++i)
     CHECK((labels[i] == wall) == (std::abs(pts[i][1] - 5) < 0.2));
+}
+
+TEST_CASE("a wide wall's own points do not count as the roof beside it") {
+  Rectangle line{Point2{2, 4.6}, Point2{18, 4.6}, Point2{18, 5.4},
+                 Point2{2, 5.4}};
+  std::vector<std::array<double, 3>> wall;
+  for (double x = 0.125; x < 20; x += 0.25)
+    for (double y = 0.125; y < 10; y += 0.25)
+      wall.push_back({x, y, std::abs(y - 5) < 0.4 ? 10.6 : 10.0});
+  auto m = narrow_profile(wall, line, r)[0];
+  CHECK(m[1] - std::fmax(m[0], m[2]) == Catch::Approx(0.6));
+}
+
+TEST_CASE("a wall stands in stretches, short dips do not break it") {
+  Rectangle line{Point2{0, 4.8}, Point2{20, 4.8}, Point2{20, 5.2},
+                 Point2{0, 5.2}};
+  auto stretches = [&](auto height) {
+    std::vector<std::array<double, 3>> pts;
+    for (double x = 0.125; x < 20; x += 0.25)
+      for (double y = 0.125; y < 10; y += 0.25)
+        pts.push_back({x, y, std::abs(y - 5) < 0.2 ? 10 + height(x) : 10.0});
+    return standing_stretches(pts, line, r, 0.5);
+  };
+  auto dip = stretches([](double x) { return x > 8 && x < 11 ? 0.3 : 0.6; });
+  REQUIRE(dip.size() == 1);
+  CHECK(dip[0][0] == Catch::Approx(0).margin(1e-9));
+  CHECK(dip[0][1] == Catch::Approx(20));
+  auto apart = stretches([](double x) { return x > 4 && x < 16 ? 0.0 : 0.6; });
+  REQUIRE(apart.size() == 2);
+  CHECK(apart[0][1] == Catch::Approx(4));
+  CHECK(apart[1][0] == Catch::Approx(16));
+  CHECK(stretches([](double) { return 0.4; }).empty());
+}
+
+TEST_CASE("a wall on part of its line is found there") {
+  // the line runs on over 12 m of low kerb that does not stand
+  std::vector<std::array<double, 3>> pts;
+  std::vector<int> labels;
+  roof(
+      [](double x, double y) {
+        return std::abs(y - 5) >= 0.2 ? 0.0 : x < 8 ? 0.6 : 0.45;
+      },
+      pts, labels);
+  auto narrow = on_flat_roof(pts, labels);
+  REQUIRE(narrow.size() == 1);
+  CHECK(in_rectangle(narrow.begin()->second, 4, 5, 0));
 }
 
 TEST_CASE("walls short of their corner both run on to it") {

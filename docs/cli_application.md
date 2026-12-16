@@ -193,14 +193,15 @@ flowchart LR
 
 1. Points that stand more than `plane-epsilon` over a less steep plane within
    2r, unsegmented or in a plane that mostly stands, are split into straight
-   runs at most sqrt(3)·r wide. A run that stands `narrow-min-height` over the
-   roof on both sides, but not more than `narrow-max-height` over the
-   median height of the building's highest plane (a wire, or the ridge of a roof the detector
-   missed), becomes a plane, level across, outlined by its
-   rectangle. Its ends run on over points at its height that are unsegmented or
-   in a plane that mostly stands, which it takes over; pieces in line at one
-   height are merged, and the ends run on to the footprint within 4r and across
-   a structure they meet at a T or a corner.
+   runs at most sqrt(3)·r wide. A run is judged along its whole length, each 2r
+   of it against the points up to 2r beside it: a stretch of which at least half
+   stands `narrow-min-height` over the roof on both sides, but not more than
+   `narrow-max-height` over the median height of the building's highest plane (a
+   wire, or the ridge of a roof the detector missed), becomes a plane, level
+   across, outlined by its rectangle. Its ends run on over points at its height
+   that are unsegmented or in a plane that mostly stands, which it takes over;
+   pieces in line at one height are merged, and the ends run on to the footprint
+   within 4r and across a structure they meet at a T or a corner.
 2. Left out are structures along the footprint, shorter than 4r, and those
    shorter than `narrow-min-length` that end away from the footprint between
    roof of one height (chimneys, rooftop equipment). Their points go back to
