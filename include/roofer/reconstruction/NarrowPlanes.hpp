@@ -431,34 +431,75 @@ namespace roofer::reconstruction {
   }
 
   /**
-   * The median height of all points `pts` across `r` in three bands r/2
-   * apart: beside it on one side, on it, beside it on the other side; NaN
-   * for a band without points.
+   * The median height of all points `pts` across `r`, per `stations` equal
+   * parts of its length: in a band 2r wide beside it on one side, on it, in
+   * such a band on the other side; NaN for a band without points.
    */
   template <typename Points>
-  std::array<double, 3> narrow_profile(const Points& pts, const Rectangle& r,
-                                       double alpha_radius) {
+  std::vector<std::array<double, 3>> narrow_profile(const Points& pts,
+                                                    const Rectangle& r,
+                                                    double alpha_radius,
+                                                    size_t stations = 1) {
     auto [ux, uy, l] = rectangle_axis(r);
-    double bin = alpha_radius / 2;
+    double half = std::hypot(r[3][0] - r[0][0], r[3][1] - r[0][1]) / 2,
+           near = half + alpha_radius / 4, far = near + 2 * alpha_radius;
     Point2 c = mid(r, 0, 3);
-    std::array<std::vector<double>, 3> band;
+    std::vector<std::array<std::vector<double>, 3>> bands(stations);
     for (const auto& p : pts) {
       double dx = p[0] - c[0], dy = p[1] - c[1], u = dx * ux + dy * uy,
              v = -dx * uy + dy * ux;
-      if (u >= 0 && u <= l && std::abs(v) < 3 * bin)
-        band[v < -bin ? 0 : v < bin ? 1 : 2].push_back(p[2]);
-    }
-    std::array<double, 3> m;
-    for (int i = 0; i < 3; ++i) {
-      auto& z = band[i];
-      if (z.empty()) {
-        m[i] = NAN;
+      if (u < 0 || u > l || std::abs(v) > far ||
+          (std::abs(v) > half && std::abs(v) < near))
         continue;
-      }
-      std::nth_element(z.begin(), z.begin() + z.size() / 2, z.end());
-      m[i] = z[z.size() / 2];
+      auto& band = bands[std::min(size_t(u / l * stations), stations - 1)];
+      band[v < -half ? 0 : v <= half ? 1 : 2].push_back(p[2]);
     }
-    return m;
+    std::vector<std::array<double, 3>> medians;
+    for (auto& band : bands) {
+      auto& m = medians.emplace_back();
+      for (int i = 0; i < 3; ++i) {
+        auto& z = band[i];
+        std::nth_element(z.begin(), z.begin() + z.size() / 2, z.end());
+        m[i] = z.empty() ? NAN : z[z.size() / 2];
+      }
+    }
+    return medians;
+  }
+
+  /**
+   * The stretches of `r`, as [from, to] along it, of which at least half
+   * stands `min_height` or more over the points beside it on both sides,
+   * judged per station of about 2r. They start and end with a station that
+   * stands.
+   */
+  template <typename Points>
+  std::vector<std::array<double, 2>> standing_stretches(const Points& pts,
+                                                        const Rectangle& r,
+                                                        double alpha_radius,
+                                                        double min_height) {
+    struct Stretch {
+      size_t from, to, standing;
+    };
+    double l = rectangle_axis(r)[2];
+    size_t n = std::max(1.0, std::round(l / (2 * alpha_radius)));
+    auto profile = narrow_profile(pts, r, alpha_radius, n);
+    std::vector<Stretch> stretches;
+    for (size_t i = 0; i < n; ++i) {
+      auto& [left, top, right] = profile[i];
+      if (!(top - std::fmax(left, right) >= min_height)) continue;
+      Stretch last{i, i + 1, 1};
+      while (!stretches.empty()) {
+        auto& before = stretches.back();
+        size_t standing = before.standing + last.standing;
+        if (2 * standing < last.to - before.from) break;
+        last = {before.from, last.to, standing};
+        stretches.pop_back();
+      }
+      stretches.push_back(last);
+    }
+    std::vector<std::array<double, 2>> out;
+    for (auto& s : stretches) out.push_back({s.from * l / n, s.to * l / n});
+    return out;
   }
 
   // Whether (x, y) lies in `r`, within `margin`.
@@ -548,22 +589,35 @@ namespace roofer::reconstruction {
       std::nth_element(z.begin(), z.begin() + z.size() / 2, z.end());
       roof_top = std::fmax(roof_top, z[z.size() / 2]);
     }
-    // a run's outline, if it is narrow, stands over the roof on both sides and
-    // not far over the highest roof: a wire or a ridge whose roof went
-    // undetected is no wall
-    auto outline = [&](const std::vector<std::array<double, 3>>& xyz,
-                       const std::vector<size_t>& run) {
-      std::vector<Point2> xy;
-      for (auto i : run) xy.push_back({xyz[i][0], xyz[i][1]});
-      auto rect = narrow_outline(xy, alpha_radius);
-      if (rect) {
-        auto profile = narrow_profile(pts, *rect, alpha_radius);
-        if (!(profile[1] - std::fmax(profile[0], profile[2]) >=
-              config.narrow_min_height) ||
-            profile[1] - roof_top > config.narrow_max_height)
-          rect.reset();
+    // the parts of a run, with their outlines, that are narrow, stand over the
+    // roof on both sides and not far over the highest roof: a wire or a ridge
+    // whose roof went undetected is no wall
+    using Run = std::vector<size_t>;
+    auto structures = [&](const std::vector<std::array<double, 3>>& xyz,
+                          const Run& run) {
+      std::vector<std::pair<Run, Rectangle>> out;
+      auto outline = [&](const Run& part) {
+        std::vector<Point2> xy;
+        for (auto i : part) xy.push_back({xyz[i][0], xyz[i][1]});
+        return narrow_outline(xy, alpha_radius);
+      };
+      auto whole = outline(run);
+      if (!whole) return out;
+      auto [ux, uy, l] = rectangle_axis(*whole);
+      auto start = mid(*whole, 0, 3);
+      for (auto [from, to] : standing_stretches(pts, *whole, alpha_radius,
+                                                config.narrow_min_height)) {
+        Run part;
+        for (auto i : run) {
+          double u = (xyz[i][0] - start[0]) * ux + (xyz[i][1] - start[1]) * uy;
+          if (u >= from - 1e-6 && u <= to + 1e-6) part.push_back(i);
+        }
+        auto r = outline(part);
+        if (r && narrow_profile(pts, *r, alpha_radius)[0][1] - roof_top <=
+                     config.narrow_max_height)
+          out.emplace_back(part, *r);
       }
-      return rect;
+      return out;
     };
     // a standing plane's narrow runs go loose, it keeps the rest if enough
     std::vector<bool> released(labels.size(), false);
@@ -577,8 +631,8 @@ namespace roofer::reconstruction {
           xyz.push_back({pts[i][0], pts[i][1], pts[i][2]});
         }
       for (auto& run : runs(xyz))
-        if (outline(xyz, run))
-          for (auto j : run) labels[index[j]] = 0, released[index[j]] = true;
+        for (auto& [part, r] : structures(xyz, run))
+          for (auto j : part) labels[index[j]] = 0, released[index[j]] = true;
       refill(k);
       if (planes[k].second.size() < size_t(config.min_plane_points)) drop(k);
     }
@@ -591,16 +645,15 @@ namespace roofer::reconstruction {
       }
     int id = 0;  // past every plane, also those dropped above
     for (auto& [k, v] : planes0) id = std::max(id, k);
-    for (auto& run : runs(xyz)) {
-      auto rect = outline(xyz, run);
-      if (!rect) continue;
-      ++id;
-      for (auto i : run) {
-        planes[id].second.emplace_back(xyz[i][0], xyz[i][1], xyz[i][2]);
-        labels[loose[i]] = id;
+    for (auto& run : runs(xyz))
+      for (auto& [part, r] : structures(xyz, run)) {
+        ++id;
+        for (auto i : part) {
+          planes[id].second.emplace_back(xyz[i][0], xyz[i][1], xyz[i][2]);
+          labels[loose[i]] = id;
+        }
+        narrow[id] = r;
       }
-      narrow[id] = *rect;
-    }
     auto level_across = [&](int k) {
       std::vector<std::array<double, 3>> xyz;
       for (auto& p : planes[k].second) xyz.push_back({p.x(), p.y(), p.z()});
@@ -673,7 +726,7 @@ namespace roofer::reconstruction {
         return to_border(rings, p[0], p[1]) > 2 * alpha_radius;
       };
       double length = rectangle_axis(r)[2];
-      auto profile = narrow_profile(pts, r, alpha_radius);
+      auto profile = narrow_profile(pts, r, alpha_radius)[0];
       bool isolated =
           inside(mid(r, 0, 3)) && inside(mid(r, 1, 2)) &&
           std::abs(profile[0] - profile[2]) <= config.narrow_min_height;
