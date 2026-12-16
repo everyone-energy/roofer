@@ -343,7 +343,7 @@ TEST_CASE("a wall runs on over a piece held by a plane of its own") {
   std::vector<int> labels;
   roof(
       [&](double x, double y) {
-        return std::abs(y - 5) >= 0.2 ? 0.0 : middle(x) ? 0.45 : 0.6;
+        return std::abs(y - 5) >= 0.2 ? 0.0 : middle(x) ? 0.48 : 0.55;
       },
       pts, labels);
   for (size_t i = 0; i < pts.size(); ++i)
