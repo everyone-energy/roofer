@@ -196,14 +196,15 @@ namespace {
 }  // namespace
 
 namespace {
-  // The narrow structures of `roof`, its points labelled 1 on plane 1.
+  // The narrow structures of `roof`, its labelled points on level planes.
   std::map<int, Rectangle> on_flat_roof(std::vector<std::array<double, 3>>& pts,
                                         std::vector<int>& labels) {
     std::unordered_map<int, std::pair<Pl, std::vector<P3>>> planes;
     for (size_t i = 0; i < pts.size(); ++i)
-      if (labels[i] == 1) {
-        planes[1].first = Pl(0, 0, 1, -10);
-        planes[1].second.emplace_back(pts[i][0], pts[i][1], pts[i][2]);
+      if (labels[i] > 0) {
+        auto& p = planes[labels[i]];
+        if (p.second.empty()) p.first = Pl(0, 0, 1, -pts[i][2]);
+        p.second.emplace_back(pts[i][0], pts[i][1], pts[i][2]);
       }
     std::map<size_t, std::map<size_t, size_t>> adjacencies;
     Footprint footprint;
@@ -333,6 +334,26 @@ TEST_CASE("pieces of a wall at two heights do not overlap") {
   auto& b = std::next(narrow.begin())->second;
   double a_hi = std::max(a[0][0], a[1][0]), b_lo = std::min(b[0][0], b[1][0]);
   CHECK(a_hi <= b_lo + 0.01);
+}
+
+TEST_CASE("a wall runs on over a piece held by a plane of its own") {
+  // the middle 4 m, detected as plane 2, stand just under narrow-min-height
+  auto middle = [](double x) { return x > 8 && x < 12; };
+  std::vector<std::array<double, 3>> pts;
+  std::vector<int> labels;
+  roof(
+      [&](double x, double y) {
+        return std::abs(y - 5) >= 0.2 ? 0.0 : middle(x) ? 0.45 : 0.6;
+      },
+      pts, labels);
+  for (size_t i = 0; i < pts.size(); ++i)
+    if (labels[i] == 0 && middle(pts[i][0])) labels[i] = 2;
+  auto narrow = on_flat_roof(pts, labels);
+  REQUIRE(narrow.size() == 1);
+  auto& [wall, outline] = *narrow.begin();
+  CHECK(rectangle_axis(outline)[2] > 19);
+  for (size_t i = 0; i < pts.size(); ++i)
+    CHECK((labels[i] == wall) == (std::abs(pts[i][1] - 5) < 0.2));
 }
 
 TEST_CASE("walls short of their corner both run on to it") {
