@@ -611,6 +611,24 @@ namespace roofer::reconstruction {
     auto height = [&](int k, double x, double y) {
       return plane_z(planes[k].first, x, y);
     };
+    // a structure runs on over loose points and those of planes that mostly
+    // stand: region growing puts part of a wall's top in a plane of its flank
+    std::vector<size_t> passable;
+    std::vector<typename Points::value_type> passable_pts;
+    for (size_t i = 0; i < labels.size(); ++i) {
+      auto s = stand_count.find(labels[i]);
+      if (labels[i] == 0 || (stands[i] && s != stand_count.end() &&
+                             2 * s->second[0] > s->second[1]))
+        passable.push_back(i), passable_pts.push_back(pts[i]);
+    }
+    std::map<int, Rectangle> extended;
+    auto extend = [&](int k) {
+      extended[k] = narrow_extend(
+          narrow[k], passable_pts,
+          [&](double x, double y) { return height(k, x, y); },
+          config.plane_epsilon, 2 * alpha_radius);
+    };
+    for (auto& [k, r] : narrow) extend(k);
     // pieces of one narrow structure at one height become one plane
     for (bool merged = true; merged;) {
       merged = false;
@@ -618,7 +636,8 @@ namespace roofer::reconstruction {
         for (auto b = std::next(a); b != narrow.end(); ++b) {
           double x = (a->second[0][0] + b->second[2][0]) / 2,
                  y = (a->second[0][1] + b->second[2][1]) / 2;
-          if (!narrow_in_line(a->second, b->second, alpha_radius) ||
+          if (!narrow_in_line(extended[a->first], extended[b->first],
+                              alpha_radius) ||
               std::abs(height(a->first, x, y) - height(b->first, x, y)) >
                   config.plane_epsilon)
             continue;
@@ -635,6 +654,7 @@ namespace roofer::reconstruction {
           drop(b->first);
           a->second = *r;
           level_across(a->first);
+          extend(a->first);
           merged = true;
           break;
         }
@@ -646,15 +666,9 @@ namespace roofer::reconstruction {
       rings.emplace_back();
       for (auto& p : hole) rings.back().push_back({p[0], p[1]});
     }
-    std::vector<typename Points::value_type> unsegmented;
-    for (size_t i = 0; i < labels.size(); ++i)
-      if (labels[i] == 0) unsegmented.push_back(pts[i]);
     std::vector<int> short_or_on_border;
     for (auto& [k, r] : narrow) {
-      r = narrow_extend(
-          r, unsegmented, [&](double x, double y) { return height(k, x, y); },
-          config.plane_epsilon, 2 * alpha_radius);
-      r = narrow_to_border(r, rings, 4 * alpha_radius);
+      r = narrow_to_border(extended[k], rings, 4 * alpha_radius);
       auto inside = [&](Point2 p) {
         return to_border(rings, p[0], p[1]) > 2 * alpha_radius;
       };
@@ -671,6 +685,24 @@ namespace roofer::reconstruction {
     }
     for (auto k : short_or_on_border) drop(k);
     if (narrow.empty()) return narrow;
+    // a structure takes the points it ran on over, or the graph cut gives that
+    // part of it to the plane that held them
+    std::set<int> robbed;
+    for (auto& [k, r] : narrow) {
+      for (auto i : passable)
+        if (!narrow.count(labels[i]) &&
+            in_rectangle(r, pts[i][0], pts[i][1], 0) &&
+            std::abs(pts[i][2] - height(k, pts[i][0], pts[i][1])) <=
+                config.plane_epsilon) {
+          if (labels[i] > 0) robbed.insert(labels[i]);
+          labels[i] = k;
+        }
+      refill(k);
+    }
+    for (auto k : robbed) {
+      refill(k);
+      if (planes[k].second.size() < size_t(config.min_plane_points)) drop(k);
+    }
     // walls meeting at a T or a corner join
     for (auto& [k, r] : narrow) {
       std::vector<Rectangle> others;
