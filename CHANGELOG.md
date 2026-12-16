@@ -24,12 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Nix package `roofer-rerun` builds, and CI now checks it.
 - The Nix package `roofer-rerun` puts the Rerun Viewer on the `PATH` of `roofer`, so `spawn()` finds it.
-
 - Skip 3D reconstruction when a building has no ground elevation.
 - Leave roof statistics empty when plane detection finds no roof plane points. LoD 1.1 reports its raster-based 70th percentile when available.
 - Append part indices to building IDs when a footprint produces multiple polygons, preserving the original ID attribute.
 - Use the lowest ground point for the tile-level elevation fallback. Use the lowest point in tiles without ground points.
 - The footprint skeleton is left out for a footprint whose holes touch its outer ring or each other, or lie outside it or inside another hole, which CGAL's straight skeleton does not support: such footprints ran roofer out of memory or crashed it.
+- Use plane-derived elevations for LoD 1.3 roof faces without valid raster samples, preventing invalid elevation values that could result in CityJSON serialization failures.
 
 ## [1.1.0-beta.2] - 2026-11-27
 
